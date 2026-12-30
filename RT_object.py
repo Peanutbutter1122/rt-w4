@@ -26,9 +26,24 @@ class Sphere(Object):
     def intersect(self, rRay, cInterval):
         
         # find roots of the quadratic solution.
+        # |O + tD - C|^2 = r^2  ->  a*t^2 + 2*half_b*t + c = 0
+        oc = rRay.getOrigin() - self.center
+        a = rRay.getDirection().len_squared()
+        half_b = rtu.Vec3.dot_product(oc, rRay.getDirection())
+        c = oc.len_squared() - self.radius*self.radius
+        discriminant = half_b*half_b - a*c
+        if discriminant < 0:
+            return None
+        sqrt_disc = math.sqrt(discriminant)
 
         # check if the positive root is in the interval
-            
+        # try the nearer root first, then the farther one.
+        root = (-half_b - sqrt_disc) / a
+        if not cInterval.surrounds(root):
+            root = (-half_b + sqrt_disc) / a
+            if not cInterval.surrounds(root):
+                return None
+
         # generate and return a hit info
         hit_t = root
         hit_point = rRay.at(root)
@@ -48,10 +63,12 @@ class Quad(Object):
 
         # Assignment 2
         # calculating quad parameters 
-        self.uxv = None
-        self.normal = None 
-        self.D = None
-        self.Wvec = None
+        # plane equation: normal . P = D
+        self.uxv = rtu.Vec3.cross_product(self.Uvec, self.Vvec)
+        self.normal = rtu.Vec3.unit_vector(self.uxv)
+        self.D = rtu.Vec3.dot_product(self.normal, self.Qpoint)
+        # w = n / (n . n), used to find the coordinates of a point on the plane
+        self.Wvec = self.uxv / self.uxv.len_squared()
 
     def add_material(self, mMat):
         self.material = mMat
@@ -60,11 +77,22 @@ class Quad(Object):
     def intersect(self, rRay, cInterval):
         
         # if the ray is parallel to the plane
+        denom = rtu.Vec3.dot_product(self.normal, rRay.getDirection())
+        if rtu.Interval.near_zero(denom):
+            return None
 
         # if the ray hits the plane.
-        
+        t = (self.D - rtu.Vec3.dot_product(self.normal, rRay.getOrigin())) / denom
+        if not cInterval.contains(t):
+            return None
 
         # determine if the intersection point lies on the quad's plane.
+        # P = Q + alpha*u + beta*v, inside the quad when alpha and beta are in [0, 1]
+        planar_hit = rRay.at(t) - self.Qpoint
+        alpha = rtu.Vec3.dot_product(self.Wvec, rtu.Vec3.cross_product(planar_hit, self.Vvec))
+        beta = rtu.Vec3.dot_product(self.Wvec, rtu.Vec3.cross_product(self.Uvec, planar_hit))
+        if self.is_interior(alpha, beta) is None:
+            return None
 
         # generate and return a hit info
         hit_t = t
